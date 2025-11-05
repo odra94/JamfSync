@@ -106,15 +106,15 @@ class MultipartUpload {
 
         let currentDate = Date()
         let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        dateFormatter.dateFormat = "yyyyMMdd'T'HHmmss"
         dateFormatter.timeZone = TimeZone(identifier: "UTC")
-        let dateString = dateFormatter.string(from: currentDate)
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        let dateString = dateFormatter.string(from: currentDate) + "Z"
 
         guard let jcdsServerURL else { throw DistributionPointError.badUploadUrl }
         var request = URLRequest(url: jcdsServerURL,
                                  cachePolicy: .reloadIgnoringLocalCacheData)
 
-        request.addValue("\(currentDate)", forHTTPHeaderField: "Date")
         request.addValue("\(bucket).s3.amazonaws.com", forHTTPHeaderField: "Host")
         request.addValue("UNSIGNED-PAYLOAD", forHTTPHeaderField: "x-amz-content-sha256")
         request.addValue(dateString, forHTTPHeaderField: "x-amz-date")
@@ -124,9 +124,9 @@ class MultipartUpload {
         }
 
         request.httpMethod = httpMethod
-        let signatureProvided = "\(awsSignature256(for: sessionToken, httpMethod: request.httpMethod!, date: dateString, accessKeyId: accessKeyId, secretKey: secretAccessKey, bucket: bucket, key: key, queryParameters: urlQuery ?? "", region: region, currentDate: "\(currentDate)"))"
+        let signatureProvided = "\(awsSignature256(for: sessionToken, httpMethod: request.httpMethod!, date: dateString, accessKeyId: accessKeyId, secretKey: secretAccessKey, bucket: bucket, key: key, queryParameters: urlQuery ?? "", region: region, currentDate: dateString))"
 
-        request.addValue("AWS4-HMAC-SHA256 Credential=\(accessKeyId)/\(dateString.prefix(8))/\(region)/s3/aws4_request,SignedHeaders=date;host;x-amz-content-sha256;x-amz-date;x-amz-security-token,Signature=\(signatureProvided)", forHTTPHeaderField: "Authorization")
+        request.addValue("AWS4-HMAC-SHA256 Credential=\(accessKeyId)/\(dateString.prefix(8))/\(region)/s3/aws4_request,SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token,Signature=\(signatureProvided)", forHTTPHeaderField: "Authorization")
 
         return request
     }
@@ -266,10 +266,9 @@ class MultipartUpload {
     private func awsSignature256(for resource: String, httpMethod: String, date: String, accessKeyId: String, secretKey: String, bucket: String, key: String, queryParameters: String = "", region: String/*, fileUrl: URL, contentType: String*/, currentDate: String) -> String {
 
         var requestHeaders = [String:String]()
-        requestHeaders["date"] = currentDate
         requestHeaders["host"] = "\(bucket).s3.amazonaws.com"
         requestHeaders["x-amz-content-sha256"] = "UNSIGNED-PAYLOAD"
-        requestHeaders["x-amz-date"] = date
+        requestHeaders["x-amz-date"] = currentDate
         requestHeaders["x-amz-security-token"] = resource
 
         var sortedHeaders = ""
